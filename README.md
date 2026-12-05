@@ -36,3 +36,7 @@
 **Bol şans! 🍀**
 
 </div>
+
+---
+
+<sub>Çekilişi düzenleyenler için: sunucunun kurulumu ve yönetim paneli [KURULUM.md](KURULUM.md) dosyasında anlatılıyor.</sub>

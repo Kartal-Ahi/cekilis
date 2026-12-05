@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Çekilişe Katıl</title>
+<style>
+  :root { --bg:#0f1220; --card:#1a1f35; --text:#f2f4ff; --muted:#9aa3c7; --accent:#ffb547; --ok:#3ddc97; --err:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(circle at top, #23295a, var(--bg)); color:var(--text); padding:20px; }
+  .card { width:100%; max-width:420px; background:var(--card); border-radius:20px; padding:28px 24px; box-shadow:0 20px 60px rgba(0,0,0,.4); text-align:center; }
+  h1 { margin:0 0 6px; font-size:26px; }
+  p { color:var(--muted); margin:6px 0 20px; line-height:1.5; }
+  input { width:100%; font-size:18px; padding:14px 16px; border-radius:12px; border:2px solid #2d3560; background:#0f1328; color:var(--text); outline:none; }
+  input:focus { border-color:var(--accent); }
+  button { width:100%; margin-top:14px; font-size:18px; font-weight:700; padding:14px; border:0; border-radius:12px; background:var(--accent); color:#1a1300; cursor:pointer; }
+  button:disabled { opacity:.6; }
+  .err { color:var(--err); min-height:22px; margin-top:10px; font-size:15px; }
+  .big { font-size:56px; margin:8px 0; }
+  .name { font-size:22px; font-weight:700; color:var(--accent); }
+  .won { background:linear-gradient(135deg,#ffb547,#ff6b9d); color:#1a0010; }
+  .won p, .won .name { color:#1a0010; }
+  .list { text-align:left; margin-top:16px; max-height:240px; overflow:auto; background:#0f1328; border-radius:12px; padding:10px 14px; }
+  .list div { padding:6px 0; border-bottom:1px solid #222a4d; }
+  .won .list { background:rgba(255,255,255,.35); }
+  .won .list div { border-color: rgba(0,0,0,.1); }
+  .hidden { display:none; }
+  .pulse { animation: pulse 1.6s infinite; display:inline-block; }
+  @keyframes pulse { 50% { opacity:.4; } }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <!-- Kayıt formu -->
+  <div id="form">
+    <h1>🎁 Çekilişe Katıl</h1>
+    <p>Adınızı ve soyadınızı yazın, çekilişe dahil olun.</p>
+    <input id="name" maxlength="40" placeholder="Ad Soyad" autocomplete="name">
+    <button id="btn">Katıl</button>
+    <div class="err" id="err"></div>
+  </div>
+
+  <!-- Kayıt sonrası -->
+  <div id="wait" class="hidden">
+    <div class="big">✅</div>
+    <h1>Kaydınız alındı</h1>
+    <div class="name" id="myname"></div>
+    <p id="waitmsg"><span class="pulse">Çekilişin başlaması bekleniyor…</span><br>Bu sayfayı açık tutabilirsiniz.</p>
+    <div id="result" class="hidden">
+      <div class="big" id="resIcon"></div>
+      <h1 id="resTitle"></h1>
+      <div class="list" id="winners"></div>
+    </div>
+  </div>
+
+  <!-- Kayıt kapalı -->
+  <div id="closed" class="hidden">
+    <div class="big">⛔</div>
+    <h1>Kayıtlar kapandı</h1>
+    <p>Bu çekiliş için kayıt süresi sona erdi.</p>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let token = localStorage.getItem('cekilis_token');
+  if (!token) {
+    token = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+    localStorage.setItem('cekilis_token', token);
+  }
+
+  function show(id) { ['form','wait','closed'].forEach(x => $(x).classList.toggle('hidden', x !== id)); }
+  function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+  async function join() {
+    const name = $('name').value.trim();
+    $('err').textContent = '';
+    if (name.length < 2) { $('err').textContent = 'Lütfen adınızı yazın.'; return; }
+    $('btn').disabled = true;
+    try {
+      const r = await fetch('/api/join', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name, token }) });
+      const d = await r.json();
+      if (!r.ok) { $('err').textContent = d.error || 'Bir hata oluştu.'; return; }
+      poll();
+    } catch { $('err').textContent = 'Bağlantı hatası, tekrar deneyin.'; }
+    finally { $('btn').disabled = false; }
+  }
+  $('btn').onclick = join;
+  $('name').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+
+  let timer = null;
+  async function poll() {
+    clearTimeout(timer);
+    try {
+      const r = await fetch('/api/status?token=' + encodeURIComponent(token));
+      const d = await r.json();
+      render(d);
+    } catch {}
+    timer = setTimeout(poll, 3000 + Math.random() * 1500);
+  }
+
+  function render(d) {
+    if (!d.me) {
+      $('card').classList.remove('won');
+      show(d.open ? 'form' : 'closed');
+      return;
+    }
+    show('wait');
+    $('myname').textContent = d.me.name;
+    if (d.winners.length) {
+      $('waitmsg').classList.add('hidden');
+      $('result').classList.remove('hidden');
+      $('card').classList.toggle('won', d.me.won);
+      $('resIcon').textContent = d.me.won ? '🏆' : '🎉';
+      $('resTitle').textContent = d.me.won ? 'TEBRİKLER, KAZANDINIZ!' : 'Kazananlar belli oldu';
+      $('winners').innerHTML = d.winners.map((w, i) => `<div>${i + 1}. ${esc(w.name)}</div>`).join('');
+    } else {
+      $('waitmsg').classList.remove('hidden');
+      $('result').classList.add('hidden');
+      $('card').classList.remove('won');
+    }
+  }
+  poll();
+</script>
+</body>
+</html>

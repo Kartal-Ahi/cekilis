@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Çekiliş Yönetimi</title>
+<style>
+  :root { --bg:#0f1220; --card:#1a1f35; --line:#2a3156; --text:#f2f4ff; --muted:#9aa3c7; --accent:#ffb547; --ok:#3ddc97; --err:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:radial-gradient(circle at top,#23295a,var(--bg)); color:var(--text); min-height:100vh; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:22px; }
+  .grid { display:grid; grid-template-columns: 380px 1fr; gap:24px; padding:24px 28px; }
+  .card { background:var(--card); border-radius:18px; padding:20px; }
+  .qr { background:#fff; border-radius:14px; padding:14px; }
+  .qr svg { width:100%; height:auto; display:block; }
+  .link { font-size:20px; font-weight:700; color:var(--accent); word-break:break-all; text-align:center; margin:12px 0 4px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .count { font-size:44px; font-weight:800; text-align:center; margin:10px 0 0; }
+  .row { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  input[type=text], input[type=number] { flex:1; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#0f1328; color:var(--text); }
+  button { font-size:15px; font-weight:600; padding:10px 14px; border-radius:10px; border:0; cursor:pointer; background:#2d3560; color:var(--text); }
+  button.primary { background:var(--accent); color:#1a1300; }
+  button.danger { background:#4a2030; color:#ffb3b3; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .plist { max-height:340px; overflow:auto; margin-top:10px; border-top:1px solid var(--line); }
+  .plist div { display:flex; justify-content:space-between; align-items:center; padding:6px 2px; border-bottom:1px solid var(--line); font-size:15px; }
+  .plist div.w { color:var(--accent); }
+  .plist button { padding:2px 8px; font-size:13px; background:transparent; color:var(--muted); }
+  .plist button:hover { color:var(--err); }
+  .stage { min-height:220px; display:flex; align-items:center; justify-content:center; text-align:center; font-size:64px; font-weight:800; border-radius:16px; background:#0f1328; margin:16px 0; padding:20px; }
+  .stage.spin { color:var(--muted); }
+  .controls { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .controls input { max-width:140px; font-size:24px; text-align:center; }
+  .controls .go { font-size:22px; padding:14px 28px; }
+  .winners { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; }
+  .winner { background:linear-gradient(135deg,#ffb547,#ff6b9d); color:#1a0010; border-radius:12px; padding:12px 14px; font-weight:700; font-size:18px; animation:pop .4s ease; }
+  .winner small { display:block; font-weight:500; opacity:.7; font-size:12px; }
+  @keyframes pop { from { transform:scale(.6); opacity:0; } to { transform:scale(1); opacity:1; } }
+  .msg { min-height:20px; margin-top:8px; color:var(--err); }
+  .switch { display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; }
+  .switch input { width:20px; height:20px; }
+  details summary { cursor:pointer; color:var(--muted); margin-top:14px; }
+  .fs .grid { grid-template-columns: 1fr; }
+  .fs .side { display:none; }
+  .fs .stage { min-height:50vh; font-size:96px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎁 Çekiliş Yönetimi</h1>
+  <div class="row" style="margin:0">
+    <label class="switch"><input type="checkbox" id="open"> Kayıtlar açık</label>
+    <button id="fsBtn">Sunum modu</button>
+  </div>
+</header>
+
+<div class="grid">
+  <!-- Sol: QR + katılımcılar -->
+  <div class="side">
+    <div class="card">
+      <div class="qr" id="qr"></div>
+      <div class="link" id="joinUrl"></div>
+      <div class="muted" style="text-align:center">Telefon kamerasıyla QR'ı okutun veya linke girin</div>
+      <div class="count" id="count">0</div>
+      <div class="muted" style="text-align:center">katılımcı</div>
+
+      <div class="row"><input type="text" id="search" placeholder="Katılımcı ara…"></div>
+      <div class="plist" id="plist"></div>
+
+      <details>
+        <summary>Bağlantı ayarları</summary>
+        <div class="muted" style="margin-top:8px">Bu bilgisayarın ağ adresleri:</div>
+        <div class="muted" id="lan"></div>
+        <div class="muted" style="margin-top:8px">İnternet tüneli kullanıyorsanız (ör. https://xxxx.trycloudflare.com) buraya yazın, QR o adrese döner. Boş bırakırsanız yerel ağ adresi kullanılır.</div>
+        <div class="row"><input type="text" id="pubUrl" placeholder="https://..."><button id="saveUrl">Kaydet</button></div>
+      </details>
+    </div>
+  </div>
+
+  <!-- Sağ: çekiliş -->
+  <div class="card main">
+    <div class="controls">
+      <label style="font-size:18px">Kazanan sayısı:</label>
+      <input type="number" id="n" min="1" value="1">
+      <button class="primary go" id="drawBtn">🎲 Çekilişi Başlat</button>
+      <span class="muted" id="avail"></span>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="stage" id="stage">Hazır</div>
+    <h2 style="margin:8px 0 12px">Kazananlar <span class="muted" id="wcount"></span></h2>
+    <div class="winners" id="winners"></div>
+    <div class="row" style="margin-top:24px">
+      <button id="copyBtn">Kazananları kopyala</button>
+      <button class="danger" id="resetW">Kazananları sıfırla</button>
+      <button class="danger" id="resetAll">Her şeyi sıfırla</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const KEY = new URLSearchParams(location.search).get('key') || '';
+  let S = { participants: [], winners: [] };
+  let animating = false;
+
+  async function api(path, body) {
+    const r = await fetch(path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': KEY },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (r.status === 401) { document.body.innerHTML = '<h2 style="padding:40px">Yetkisiz. Sunucuyu başlattığınızda açılan yönetim linkini kullanın.</h2>'; throw 0; }
+    return r.json().then(d => { if (!r.ok) throw new Error(d.error || 'Hata'); return d; });
+  }
+  function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+  let lastUrl = '';
+  async function refresh() {
+    try { S = await api('/api/admin/state'); } catch { return; }
+    $('count').textContent = S.participants.length;
+    $('open').checked = S.open;
+    $('joinUrl').textContent = S.joinUrl;
+    $('lan').innerHTML = S.lanUrls.map(esc).join('<br>');
+    if (document.activeElement !== $('pubUrl')) $('pubUrl').value = S.publicUrl || '';
+    if (S.joinUrl !== lastUrl) {
+      lastUrl = S.joinUrl;
+      $('qr').innerHTML = await fetch('/api/admin/qr', { headers: { 'x-admin-key': KEY } }).then(r => r.text());
+    }
+    const wonIds = new Set(S.winners.map(w => w.id));
+    const avail = S.participants.length - wonIds.size;
+    $('avail').textContent = `Uygun: ${avail} kişi`;
+    renderList(wonIds);
+    if (!animating) renderWinners();
+  }
+
+  function renderList(wonIds) {
+    const q = $('search').value.trim().toLocaleLowerCase('tr-TR');
+    const rows = S.participants.filter(p => !q || p.name.toLocaleLowerCase('tr-TR').includes(q)).slice().reverse();
+    $('plist').innerHTML = rows.map(p =>
+      `<div class="${wonIds.has(p.id) ? 'w' : ''}"><span>${wonIds.has(p.id) ? '🏆 ' : ''}${esc(p.name)}</span><button data-id="${p.id}" title="Listeden çıkar">✕</button></div>`
+    ).join('') || '<div class="muted">Henüz katılımcı yok</div>';
+  }
+  $('plist').onclick = async (e) => {
+    const id = e.target.dataset && e.target.dataset.id;
+    if (!id) return;
+    const p = S.participants.find(x => x.id === id);
+    if (p && confirm(`"${p.name}" listeden çıkarılsın mı?`)) { await api('/api/admin/remove', { id }); refresh(); }
+  };
+  $('search').oninput = () => renderList(new Set(S.winners.map(w => w.id)));
+
+  let lastWinnersKey = '';
+  function renderWinners() {
+    const key = S.winners.map(w => w.id).join(',');
+    if (key === lastWinnersKey) return;
+    lastWinnersKey = key;
+    $('wcount').textContent = S.winners.length ? `(${S.winners.length})` : '';
+    $('winners').innerHTML = S.winners.map((w, i) =>
+      `<div class="winner">${i + 1}. ${esc(w.name)}<small>${w.round}. çekiliş</small></div>`).join('');
+  }
+
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  $('drawBtn').onclick = async () => {
+    $('msg').textContent = '';
+    const n = parseInt($('n').value, 10);
+    let res;
+    try { res = await api('/api/admin/draw', { count: n }); }
+    catch (e) { $('msg').textContent = e.message || 'Hata'; return; }
+
+    animating = true;
+    $('drawBtn').disabled = true;
+    const stage = $('stage');
+    stage.classList.add('spin');
+    const wonBefore = new Set(S.winners.map(w => w.id));
+    const names = S.participants.filter(p => !wonBefore.has(p.id)).map(p => p.name);
+    // Dönen isimler animasyonu
+    const t0 = Date.now();
+    while (Date.now() - t0 < res.spinMs) {
+      const k = (Date.now() - t0) / res.spinMs;
+      stage.textContent = names[Math.floor(Math.random() * names.length)] || '...';
+      await sleep(40 + k * k * 220);
+    }
+    stage.classList.remove('spin');
+    // Kazananları tek tek göster
+    renderWinners();
+    for (let i = 0; i < res.picked.length; i++) {
+      const w = res.picked[i];
+      stage.textContent = '🏆 ' + w.name;
+      const el = document.createElement('div');
+      el.className = 'winner';
+      el.innerHTML = `${S.winners.length + i + 1}. ${esc(w.name)}<small>${res.round}. çekiliş</small>`;
+      $('winners').appendChild(el);
+      $('wcount').textContent = `(${S.winners.length + i + 1})`;
+      if (i < res.picked.length - 1) await sleep(res.stepMs);
+    }
+    if (res.picked.length > 1) { await sleep(1200); stage.textContent = `🎉 ${res.picked.length} kazanan belirlendi!`; }
+    lastWinnersKey = [...S.winners.map(w => w.id), ...res.picked.map(w => w.id)].join(',');
+    animating = false;
+    $('drawBtn').disabled = false;
+    refresh();
+  };
+
+  $('open').onchange = () => api('/api/admin/toggle', { open: $('open').checked }).then(refresh);
+  $('saveUrl').onclick = () => api('/api/admin/url', { url: $('pubUrl').value }).then(refresh).catch(e => alert(e.message));
+  $('resetW').onclick = async () => { if (confirm('Tüm kazananlar silinsin mi? (Katılımcılar kalır)')) { await api('/api/admin/reset-winners', {}); $('stage').textContent = 'Hazır'; refresh(); } };
+  $('resetAll').onclick = async () => { if (confirm('TÜM katılımcılar ve kazananlar silinsin mi? Bu geri alınamaz.')) { await api('/api/admin/reset-all', {}); $('stage').textContent = 'Hazır'; refresh(); } };
+  $('copyBtn').onclick = () => {
+    const txt = S.winners.map((w, i) => `${i + 1}. ${w.name}`).join('\n');
+    navigator.clipboard.writeText(txt).then(() => { $('copyBtn').textContent = 'Kopyalandı ✓'; setTimeout(() => $('copyBtn').textContent = 'Kazananları kopyala', 1500); });
+  };
+  $('fsBtn').onclick = () => {
+    document.body.classList.toggle('fs');
+    $('fsBtn').textContent = document.body.classList.contains('fs') ? 'Normal mod' : 'Sunum modu';
+  };
+
+  refresh();
+  setInterval(() => { if (!animating) refresh(); }, 2000);
+</script>
+</body>
+</html>
