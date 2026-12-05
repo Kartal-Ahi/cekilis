@@ -25,11 +25,7 @@
 3. **Adınızı ve soyadınızı** yazıp **Katıl** düğmesine basın.
 4. Sayfayı açık tutun. Çekiliş yapıldığında sonucu ekranınızda göreceksiniz. 🏆
 
-## ℹ️ Kurallar
 
-- Her kişi **yalnızca bir kez** kayıt olabilir.
-- Aynı kişi **birden fazla kez kazanamaz**.
-- Kazananlar tamamen **rastgele** belirlenir.
 
 <div align="center">
 
